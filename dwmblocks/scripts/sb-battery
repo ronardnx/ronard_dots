@@ -1,0 +1,34 @@
+#!/bin/sh
+# Minimal Battery block
+now=0
+full=0
+charging=0
+has_battery=0
+
+for bat in /sys/class/power_supply/BAT*; do
+    [ -d "$bat" ] || continue
+    has_battery=1
+    enow=$(cat "$bat/energy_now" 2>/dev/null || cat "$bat/charge_now" 2>/dev/null)
+    efull=$(cat "$bat/energy_full" 2>/dev/null || cat "$bat/charge_full" 2>/dev/null)
+    stat=$(cat "$bat/status" 2>/dev/null)
+    [ "$stat" = "Charging" ] && charging=1
+    if [ -n "$enow" ] && [ -n "$efull" ]; then
+        now=$((now + enow))
+        full=$((full + efull))
+    fi
+done
+
+if [ "$has_battery" -eq 1 ] && [ "$full" -gt 0 ]; then
+    pct=$((now * 100 / full))
+    if [ "$charging" -eq 1 ]; then
+        echo "^c#a6e3a1^ ^d^ ${pct}%"
+    elif [ "$pct" -ge 80 ]; then
+        echo "^c#a6e3a1^ ^d^${pct}%"
+    elif [ "$pct" -ge 50 ]; then
+        echo "^c#89b4fa^ ^d^${pct}%"
+    elif [ "$pct" -ge 20 ]; then
+        echo "^c#f9e2af^ ^d^${pct}%"
+    else
+        echo "^c#f38ba8^ ^d^${pct}%"
+    fi
+fi

@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+import os
+import sys
+import subprocess
+import re
+
+ICON_MAP = [
+    (re.compile(r"\b(st|term|terminal|alacritty|kitty|xterm|urxvt|rxvt|konsole|foot|wezterm)\b", re.I), "󰞷"),
+    (re.compile(r"\b(firefox|mozilla|chrome|chromium|brave|torbrowser|browser|navigator)\b", re.I), "󰈹"),
+    (re.compile(r"\b(telegram|discord|slack|signal|element|wechat|matrix|chat|messenger)\b", re.I), "󰍡"),
+    (re.compile(r"\b(feh|gimp|inkscape|image|photo|viewer|viewnior|sxiv|imv|ristretto|eog|graphics)\b", re.I), "󰋩"),
+    (re.compile(r"\b(mpv|vlc|video|movie|media|player|qv4l2|qvidcap|obs|kdenlive)\b", re.I), "󰕼"),
+    (re.compile(r"\b(audio|sound|music|spotify|cmus|pavucontrol|volume|mixer|alsamixer|audacity)\b", re.I), "󰕾"),
+    (re.compile(r"\b(edit|editor|nvim|vim|code|gedit|nano|text|sublime|kate|geany)\b", re.I), "󰏫"),
+    (re.compile(r"\b(file|files|folder|thunar|nautilus|ranger|pcmanfm|caja|dolphin|nnn|vifm)\b", re.I), "󰉋"),
+    (re.compile(r"\b(settings|config|control|preferences|display|bluetooth|networkmanager|wifi)\b", re.I), "󰒓"),
+    (re.compile(r"\b(pinentry|pass|password|key|keyring|auth|crypto|keepass)\b", re.I), "󰌋"),
+    (re.compile(r"\b(system|monitor|htop|btop|top|process|task)\b", re.I), "󰣆"),
+    (re.compile(r"\b(pdf|document|office|libreoffice|writer|calc|impress|evince|zathura)\b", re.I), "󰈙"),
+]
+
+DEFAULT_ICON = "󰵆"
+
+def get_icon(name, exec_cmd, icon_name, categories):
+    haystack = f"{name} {exec_cmd} {icon_name} {categories}"
+    for pattern, glyph in ICON_MAP:
+        if pattern.search(haystack):
+            return glyph
+    return DEFAULT_ICON
+
+def clean_exec(exec_str, is_terminal):
+    # Strip %f, %F, %u, %U, %d, %D, %n, %N, %i, %c, %k, %v, %m
+    cleaned = re.sub(r"%[a-zA-Z]", "", exec_str).strip()
+    if is_terminal:
+        cleaned = f"st -e {cleaned}"
+    return cleaned
+
+def parse_desktop_file(filepath):
+    try:
+        with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
+            lines = f.readlines()
+    except Exception:
+        return None
+
+    in_entry = False
+    name = None
+    exec_cmd = None
+    icon = ""
+    categories = ""
+    no_display = False
+    hidden = False
+    is_terminal = False
+    app_type = "Application"
+
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            if line == "[Desktop Entry]":
+                in_entry = True
+            else:
+                if in_entry:
+                    break
+            continue
+        if in_entry and "=" in line:
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip()
+            if key == "Name" and name is None:
+                name = val
+            elif key == "Exec" and exec_cmd is None:
+                exec_cmd = val
+            elif key == "Icon":
+                icon = val
+            elif key == "Categories":
+                categories = val
+            elif key == "NoDisplay" and val.lower() == "true":
+                no_display = True
+            elif key == "Hidden" and val.lower() == "true":
+                hidden = True
+            elif key == "Terminal" and val.lower() == "true":
+                is_terminal = True
+            elif key == "Type":
+                app_type = val
+
+    if not in_entry or no_display or hidden or app_type != "Application" or not name or not exec_cmd:
+        return None
+
+    exec_cmd = clean_exec(exec_cmd, is_terminal)
+    glyph = get_icon(name, exec_cmd, icon, categories)
+    return {
+        "name": name,
+        "exec": exec_cmd,
+        "icon": glyph,
+        "label": f"{glyph}  {name}"
+    }
+
+def collect_apps():
+    dirs = [
+        os.path.expanduser("~/.local/share/applications"),
+        "/usr/local/share/applications",
+        "/usr/share/applications",
+    ]
+    seen_files = set()
+    apps = {}
+
+    for d in dirs:
+        if not os.path.isdir(d):
+            continue
+        for fname in sorted(os.listdir(d)):
+            if not fname.endswith(".desktop"):
+                continue
+            if fname in seen_files:
+                continue
+            seen_files.add(fname)
+            filepath = os.path.join(d, fname)
+            parsed = parse_desktop_file(filepath)
+            if parsed:
+                label = parsed["label"]
+                # If collision in label, make unique
+                if label in apps:
+                    label = f"{label} ({fname[:-8]})"
+                    parsed["label"] = label
+                apps[label] = parsed
+
+    # Return apps sorted by name
+    return dict(sorted(apps.items(), key=lambda x: x[1]["name"].lower()))
+
+def main():
+    if "--list" in sys.argv:
+        apps = collect_apps()
+        for label, app in apps.items():
+            print(f"{label} -> {app['exec']}")
+        sys.exit(0)
+
+    apps = collect_apps()
+    menu_input = "\n".join(apps.keys()) + "\n"
+
+    # Forward any arguments to dmenu
+    dmenu_args = ["dmenu"] + sys.argv[1:]
+    
+    try:
+        proc = subprocess.Popen(
+            dmenu_args,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True
+        )
+        selected, _ = proc.communicate(input=menu_input)
+    except Exception as e:
+        sys.exit(1)
+
+    if proc.returncode != 0 or not selected:
+        sys.exit(0)
+
+    selected = selected.strip()
+    if not selected:
+        sys.exit(0)
+
+    if selected in apps:
+        cmd = apps[selected]["exec"]
+    else:
+        # Fallback: user typed an unlisted binary or custom command
+        cmd = selected
+
+    # Launch detached
+    subprocess.Popen(
+        cmd,
+        shell=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True
+    )
+
+if __name__ == "__main__":
+    main()

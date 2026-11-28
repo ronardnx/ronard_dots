@@ -1,0 +1,9 @@
+*.o
+*.gch
+*.tar.gz
+*.tar
+dwm/dwm
+dmenu/dmenu
+dmenu/stest
+st/st
+dwmblocks/dwmblocks

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Screenshot helper script using maim, slop, and xclip
+DIR="$HOME/Pictures/Screenshots"
+mkdir -p "$DIR"
+FILE="$DIR/screenshot_$(date +'%Y-%m-%d_%H-%M-%S').png"
+
+case "$1" in
+    select)
+        if maim -s "$FILE"; then
+            xclip -selection clipboard -t image/png "$FILE"
+            if command -v dunstify >/dev/null 2>&1; then
+                dunstify -i "$FILE" "Screenshot Taken" "Selection copied to clipboard and saved to Pictures/Screenshots"
+            fi
+        fi
+        ;;
+    *)
+        if maim "$FILE"; then
+            xclip -selection clipboard -t image/png "$FILE"
+            if command -v dunstify >/dev/null 2>&1; then
+                dunstify -i "$FILE" "Screenshot Taken" "Full screen copied to clipboard and saved to Pictures/Screenshots"
+            fi
+        fi
+        ;;
+esac

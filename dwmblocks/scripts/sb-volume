@@ -1,0 +1,36 @@
+#!/bin/sh
+# Minimal Volume block
+vol=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)
+if [ -n "$vol" ]; then
+    if echo "$vol" | grep -q "\[MUTED\]"; then
+        echo "^c#f38ba8^󰝟^d^"
+    else
+        val=$(echo "$vol" | awk '{print int($2 * 100)}')
+        if [ "$val" -ge 50 ]; then
+            echo "^c#cba6f7^ ^d^ ${val}%"
+        elif [ "$val" -gt 0 ]; then
+            echo "^c#cba6f7^ ^d^ ${val}%"
+        else
+            echo "^c#cba6f7^ ^d^ ${val}%"
+        fi
+    fi
+    exit 0
+fi
+
+pvol=$(pactl get-sink-volume @DEFAULT_SINK@ 2>/dev/null | grep -Po '[0-9]+(?=%)' | head -n1)
+pmute=$(pactl get-sink-mute @DEFAULT_SINK@ 2>/dev/null | grep -q "yes" && echo "muted")
+if [ "$pmute" = "muted" ]; then
+    echo "^c#f38ba8^󰝟^d^"
+    exit 0
+elif [ -n "$pvol" ]; then
+    if [ "$pvol" -ge 50 ]; then
+        echo "^c#cba6f7^ ^d^ ${pvol}%"
+    elif [ "$pvol" -gt 0 ]; then
+        echo "^c#cba6f7^ ^d^ ${pvol}%"
+    else
+        echo "^c#cba6f7^ ^d^ ${pvol}%"
+    fi
+    exit 0
+fi
+
+echo "^c#cba6f7^^d^"

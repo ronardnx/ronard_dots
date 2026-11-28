@@ -1,0 +1,15 @@
+#!/bin/sh
+# Minimal Wi-Fi / Net block
+if [ -n "$(nmcli -t -f active,ssid dev wifi 2>/dev/null | grep '^yes')" ]; then
+    echo "^c#89b4fa^ ^d^"
+    exit 0
+fi
+
+for iface in /sys/class/net/eth* /sys/class/net/en*; do
+    if [ -f "$iface/operstate" ] && [ "$(cat "$iface/operstate")" = "up" ]; then
+        echo "^c#a6e3a1^󰈀 ^d^"
+        exit 0
+    fi
+done
+
+echo "^c#6c7086^睊 ^d^"
